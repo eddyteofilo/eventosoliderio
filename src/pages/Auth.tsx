@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { Heart, Mail, Lock, Loader2, ArrowLeft } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -16,13 +16,26 @@ const authSchema = z.object({
 
 export default function Auth() {
   const [isLogin, setIsLogin] = useState(true);
+  const [isResetting, setIsResetting] = useState(false);
+  const [isUpdatingPassword, setIsUpdatingPassword] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
-  const { signIn, signUp, user } = useAuth();
+  const { signIn, signUp, resetPassword, updatePassword, user } = useAuth();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    // Check for password update mode from URL
+    const hash = window.location.hash;
+    const search = window.location.search;
+    if (search.includes('update_password=true') || hash.includes('type=recovery')) {
+      setIsUpdatingPassword(true);
+      setIsLogin(false);
+      setIsResetting(false);
+    }
+  }, []);
 
   // Redirect if already logged in
   if (user) {
@@ -30,11 +43,19 @@ export default function Auth() {
     return null;
   }
 
+  // Validation schema changes based on mode
+  const currentSchema = isResetting
+    ? z.object({ email: z.string().email('Email inválido') })
+    : authSchema;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrors({});
 
-    const result = authSchema.safeParse({ email, password });
+    // Validate based on current mode
+    const formValues = isResetting ? { email } : { email, password };
+    const result = currentSchema.safeParse(formValues);
+
     if (!result.success) {
       const fieldErrors: Record<string, string> = {};
       result.error.errors.forEach((err) => {
@@ -46,7 +67,36 @@ export default function Auth() {
 
     setIsLoading(true);
 
-    if (isLogin) {
+    if (isUpdatingPassword) {
+      if (password.length < 6) {
+        setErrors({ password: 'Senha deve ter pelo menos 6 caracteres' });
+        return;
+      }
+
+      const { error } = await updatePassword(password);
+      setIsLoading(false);
+
+      if (error) {
+        toast.error('Erro ao atualizar senha. Tente novamente.');
+        return;
+      }
+
+      toast.success('Senha atualizada com sucesso!');
+      setIsUpdatingPassword(false);
+      setIsLogin(true);
+      navigate('/dashboard');
+    } else if (isResetting) {
+      const { error } = await resetPassword(email);
+      setIsLoading(false);
+
+      if (error) {
+        toast.error('Erro ao enviar email de recuperação. Tente novamente.');
+        return;
+      }
+
+      toast.success('Email de recuperação enviado! Verifique sua caixa de entrada.');
+      setIsResetting(false);
+    } else if (isLogin) {
       const { error } = await signIn(email, password);
       setIsLoading(false);
 
@@ -102,61 +152,98 @@ export default function Auth() {
               </div>
             </Link>
             <h1 className="font-display text-2xl md:text-3xl font-bold text-foreground mb-2">
-              {isLogin ? 'Entrar na sua conta' : 'Criar sua conta'}
+              {isUpdatingPassword
+                ? 'Definir nova senha'
+                : isResetting
+                  ? 'Recuperar senha'
+                  : isLogin
+                    ? 'Entrar na sua conta'
+                    : 'Criar sua conta'}
             </h1>
             <p className="text-muted-foreground">
-              {isLogin
-                ? 'Acesse para gerenciar seus eventos'
-                : 'Crie uma conta para organizar eventos solidários'}
+              {isUpdatingPassword
+                ? 'Digite sua nova senha abaixo'
+                : isResetting
+                  ? 'Digite seu email para receber um link de recuperação'
+                  : isLogin
+                    ? 'Acesse para gerenciar seus eventos'
+                    : 'Crie uma conta para organizar eventos solidários'}
             </p>
           </div>
 
           <div className="rounded-2xl border border-border bg-card p-6 md:p-8 shadow-soft">
             <form onSubmit={handleSubmit} className="space-y-5">
-              <div className="space-y-2">
-                <Label htmlFor="email">Email</Label>
-                <div className="relative">
-                  <Mail className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                  <Input
-                    id="email"
-                    type="email"
-                    placeholder="seu@email.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="pl-12"
-                    required
-                  />
+              {!isUpdatingPassword && (
+                <div className="space-y-2">
+                  <Label htmlFor="email">Email</Label>
+                  <div className="relative">
+                    <Mail className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+                    <Input
+                      id="email"
+                      type="email"
+                      placeholder="seu@email.com"
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="pl-12"
+                      required
+                    />
+                  </div>
+                  {errors.email && (
+                    <p className="text-sm text-destructive">{errors.email}</p>
+                  )}
                 </div>
-                {errors.email && (
-                  <p className="text-sm text-destructive">{errors.email}</p>
-                )}
-              </div>
+              )}
 
-              <div className="space-y-2">
-                <Label htmlFor="password">Senha</Label>
-                <div className="relative">
-                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                  <Input
-                    id="password"
-                    type="password"
-                    placeholder="Mínimo 6 caracteres"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="pl-12"
-                    required
-                  />
+              {(isLogin || !isResetting || isUpdatingPassword) && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="password">
+                      {isUpdatingPassword ? 'Nova Senha' : 'Senha'}
+                    </Label>
+                    {isLogin && !isUpdatingPassword && (
+                      <button
+                        type="button"
+                        onClick={() => setIsResetting(true)}
+                        className="text-xs text-muted-foreground hover:text-primary transition-colors"
+                      >
+                        Esqueci minha senha
+                      </button>
+                    )}
+                  </div>
+                  <div className="relative">
+                    <Lock className="absolute left-4 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
+                    <Input
+                      id="password"
+                      type="password"
+                      placeholder="Mínimo 6 caracteres"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="pl-12"
+                      required
+                    />
+                  </div>
+                  {errors.password && (
+                    <p className="text-sm text-destructive">{errors.password}</p>
+                  )}
                 </div>
-                {errors.password && (
-                  <p className="text-sm text-destructive">{errors.password}</p>
-                )}
-              </div>
+              )}
 
               <Button type="submit" variant="hero" className="w-full" disabled={isLoading}>
                 {isLoading ? (
                   <>
                     <Loader2 className="h-5 w-5 animate-spin" />
-                    {isLogin ? 'Entrando...' : 'Criando conta...'}
+                    {isUpdatingPassword
+                      ? 'Atualizando...'
+                      : isResetting
+                        ? 'Enviando email...'
+                        : isLogin
+                          ? 'Entrando...'
+                          : 'Criando conta...'}
                   </>
+                ) : isUpdatingPassword ? (
+                  'Salvar nova senha'
+                ) : isResetting ? (
+                  'Enviar email de recuperação'
                 ) : isLogin ? (
                   'Entrar'
                 ) : (
@@ -168,12 +255,20 @@ export default function Auth() {
             <div className="mt-6 text-center">
               <button
                 type="button"
-                onClick={() => setIsLogin(!isLogin)}
+                onClick={() => {
+                  if (isResetting) {
+                    setIsResetting(false);
+                  } else {
+                    setIsLogin(!isLogin);
+                  }
+                }}
                 className="text-sm text-muted-foreground hover:text-primary transition-colors"
               >
-                {isLogin
-                  ? 'Não tem conta? Criar agora'
-                  : 'Já tem conta? Entrar'}
+                {isResetting
+                  ? 'Voltar para o login'
+                  : isLogin
+                    ? 'Não tem conta? Criar agora'
+                    : 'Já tem conta? Entrar'}
               </button>
             </div>
           </div>

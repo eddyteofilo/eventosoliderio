@@ -12,6 +12,7 @@ import CreateEvent from "./pages/CreateEvent";
 import EventPublic from "./pages/EventPublic";
 import EventManage from "./pages/EventManage";
 import Instalar from "./pages/Instalar";
+import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -31,6 +32,7 @@ const App = () => (
             <Route path="/evento/:slug" element={<EventPublic />} />
             <Route path="/evento/:slug/gerenciar" element={<EventManage />} />
             <Route path="/instalar" element={<Instalar />} />
+            <Route path="/configuracoes" element={<Settings />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
           <InstallPWAButton />

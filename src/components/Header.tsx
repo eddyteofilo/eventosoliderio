@@ -1,4 +1,4 @@
-import { Heart, LogIn, LogOut, LayoutDashboard } from 'lucide-react';
+import { Heart, LogIn, LogOut, LayoutDashboard, Settings } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/hooks/useAuth';
@@ -31,6 +31,12 @@ export function Header() {
                 <Link to="/dashboard">
                   <LayoutDashboard className="h-4 w-4" />
                   <span className="hidden sm:inline">Meus Eventos</span>
+                </Link>
+              </Button>
+              <Button variant="ghost" size="sm" asChild>
+                <Link to="/configuracoes">
+                  <Settings className="h-4 w-4" />
+                  <span className="hidden sm:inline">Configurações</span>
                 </Link>
               </Button>
               <Button variant="ghost" size="sm" onClick={handleSignOut}>
